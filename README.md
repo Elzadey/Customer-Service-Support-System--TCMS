@@ -2,11 +2,11 @@
 
 Monorepo with three parts that work independently and meet only at the API contract in `docs/api_contract.md`.
 
-| Folder | Owner | What it is |
+| Folder | What it is |
 |---|---|---|
-| `rag/` | Shaimaa | Ingestion pipeline + `/rag/query` service |
-| `frontend/` | Safiya | Flutter app (customer + employee screens) |
-| `backend/` | TBD | Auth, complaints, roles, status history; gateway to RAG |
+| `rag/` | Ingestion pipeline + `/rag/query` service |
+| `frontend/`  | Flutter app (customer + employee screens) |
+| `backend/` | Auth, complaints, roles, status history; gateway to RAG |
 
 ## Flow
 Flutter -> Backend -> RAG service. Flutter never calls RAG directly; the backend checks the user's role first.
