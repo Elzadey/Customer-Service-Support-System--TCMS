@@ -3,7 +3,7 @@
 Monorepo with three parts that work independently and meet only at the API contract in `docs/api_contract.md`.
 
 | Folder | What it is |
-|---|---|---|
+|--- | ---|
 | `rag/` | Ingestion pipeline + `/rag/query` service |
 | `frontend/`  | Flutter app (customer + employee screens) |
 | `backend/` | Auth, complaints, roles, status history; gateway to RAG |
