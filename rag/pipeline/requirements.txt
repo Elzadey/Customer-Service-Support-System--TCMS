@@ -1,0 +1,8 @@
+requests
+beautifulsoup4
+markdownify
+pypdf
+pymupdf4llm            # optional: keeps headings when parsing PDFs
+sentence-transformers
+supabase
+python-dotenv

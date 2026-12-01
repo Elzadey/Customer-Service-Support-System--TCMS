@@ -1,0 +1,40 @@
+# secrets - never commit
+.env
+*.pickle
+*.pkl
+credentials/
+token.*
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+# flutter
+frontend/build/
+frontend/.dart_tool/
+# local data
+rag/pipeline/local/*
+!rag/pipeline/local/.gitkeep
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pickle
+credentials/
+secrets/
+serviceAccountKey.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
