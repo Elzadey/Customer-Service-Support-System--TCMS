@@ -1,9 +1,8 @@
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:voxtel/core/theme/app_color.dart';
+import 'package:voxtel/features/network/api_client.dart';
 
 class HomeHeader extends StatefulWidget {
   final String userName;
@@ -32,21 +31,10 @@ class _HomeHeaderState extends State<HomeHeader> {
     _userNameFuture = _getUserName();
   }
 
-  // Get current user's full name from Firestore.
+  // Get the logged-in user's name (saved at login).
   Future<String> _getUserName() async {
-    final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      return widget.userName;
-    }
-
     try {
-      final document = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-
-      final fullName = document.data()?['fullName'] as String?;
+      final fullName = await ApiClient.getFullName();
 
       if (fullName != null && fullName.trim().isNotEmpty) {
         return fullName.trim();

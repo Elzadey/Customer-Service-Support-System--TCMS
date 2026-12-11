@@ -3,7 +3,14 @@ import re
 from models import Chunk
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
-_MIN_CHARS = 15  # ignore fragments smaller than this
+_MIN_CHARS = 40  # ignore fragments smaller than this
+_MAX_DEPTH = 3   # document > section > subsection. Deeper headings become plain text,
+                 # so one procedure stays ONE chunk instead of many tiny fragments.
+
+
+def _clean_heading(text: str) -> str:
+    """pymupdf4llm wraps headings in ** **; remove that and stray markers."""
+    return text.replace("**", "").replace("__", "").strip()
 
 
 def _sections(markdown: str, title: str) -> list[tuple[str, str]]:
@@ -26,8 +33,13 @@ def _sections(markdown: str, title: str) -> list[tuple[str, str]]:
             continue
         m = None if in_code else _HEADING.match(line)
         if m:
+            level, heading = len(m.group(1)), _clean_heading(m.group(2))
+            # Would this heading be deeper than we want? Keep it as plain text.
+            depth_after = len([1 for lv, _ in path if lv < level]) + 1
+            if depth_after > _MAX_DEPTH:
+                buf.append(heading)
+                continue
             flush()  # text before this heading belongs to the previous path
-            level, heading = len(m.group(1)), m.group(2).strip()
             while path and path[-1][0] >= level:
                 path.pop()
             path.append((level, heading))
@@ -96,17 +108,21 @@ def _split(text: str, max_chars: int, overlap: int) -> list[str]:
 
 
 def chunk_markdown(doc_id: str, title: str, source_url: str, markdown: str,
-                   max_chars: int = 1200, overlap: int = 150) -> list[Chunk]:
+                   max_chars: int = 2400, overlap: int = 150) -> list[Chunk]:
     """Split by Markdown headings first, then by size with a small overlap.
-    Each chunk keeps its heading path in `section`.
+    Each chunk keeps its heading path in `section` and starts with its own heading.
     (A chunk can be up to `overlap` characters longer than max_chars.)"""
     chunks: list[Chunk] = []
     idx = 0
     for section, text in _sections(markdown, title):
+        leaf = section.split(" > ")[-1]
         for piece in _split(text, max_chars, overlap):
             if len(piece.strip()) < _MIN_CHARS:
                 continue
+            # Put the heading inside the text: the embedding then "knows" what this
+            # chunk is about (e.g. "4.2 Frequent Internet Disconnections").
+            content = piece if piece.lstrip().startswith(leaf) else f"{leaf}\n{piece}"
             chunks.append(Chunk(doc_id=doc_id, title=title, source_url=source_url,
-                                section=section, content=piece, chunk_index=idx))
+                                section=section, content=content, chunk_index=idx))
             idx += 1
     return chunks

@@ -4,6 +4,7 @@ import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:voxtel/core/theme/app_color.dart';
 import 'package:voxtel/features/complaiment/services/complaiment_service.dart';
 import 'package:voxtel/features/home/models/complaiment_model.dart';
+import 'package:voxtel/features/network/api_client.dart';
 
 class CreateComplaintScreen extends StatefulWidget {
   const CreateComplaintScreen({super.key});
@@ -67,9 +68,11 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Failed to submit complaint. Please try again.',
+            e is ApiException
+                ? e.message
+                : 'Failed to submit complaint. Please try again.',
           ),
         ),
       );

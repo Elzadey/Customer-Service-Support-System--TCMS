@@ -1,4 +1,4 @@
-using MySqlConnector;
+using Microsoft.Data.SqlClient;
 
 namespace TCMS.Backend.Data;
 
@@ -14,8 +14,32 @@ public class DatabaseConnection
                 "Database connection string is missing.");
     }
 
-    public MySqlConnection CreateConnection()
+    // Name of the application database (from the connection string)
+    public string DatabaseName
     {
-        return new MySqlConnection(_connectionString);
+        get
+        {
+            var builder = new SqlConnectionStringBuilder(_connectionString);
+            return string.IsNullOrWhiteSpace(builder.InitialCatalog)
+                ? "TCMS"
+                : builder.InitialCatalog;
+        }
+    }
+
+    public SqlConnection CreateConnection()
+    {
+        return new SqlConnection(_connectionString);
+    }
+
+    // Same server and credentials, but pointed at "master".
+    // Used only by the seeder to create the database if it is missing.
+    public SqlConnection CreateMasterConnection()
+    {
+        var builder = new SqlConnectionStringBuilder(_connectionString)
+        {
+            InitialCatalog = "master"
+        };
+
+        return new SqlConnection(builder.ConnectionString);
     }
 }

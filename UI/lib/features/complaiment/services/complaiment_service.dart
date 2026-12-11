@@ -1,69 +1,167 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:voxtel/features/home/models/complaiment_model.dart';
+import 'package:voxtel/features/network/api_client.dart';
+import 'package:voxtel/features/network/api_constants.dart';
 
+// Talks to the ASP.NET backend (SQL Server) instead of Firebase.
+//
+// The app uses one shared instance, so ComplaintService() can be called
+// from any screen and a new complaint refreshes every open list.
 class ComplaintService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  ComplaintService._internal();
 
-  // Save a new complaint for the currently logged-in customer.
+  static final ComplaintService _instance =
+      ComplaintService._internal();
+
+  factory ComplaintService() => _instance;
+
+  // How often open lists re-check the server for status changes.
+  static const Duration _pollInterval = Duration(seconds: 15);
+
+  final Set<Future<void> Function()> _refreshers = {};
+
+  // Create a complaint for the logged-in customer.
+  //
+  // The backend has no separate "title" column yet, so the title is sent
+  // as the first paragraph of the description and split out again when
+  // the complaints are loaded.
   Future<void> addComplaint(ComplaintModel complaint) async {
-    final user = _auth.currentUser;
-
-    if (user == null) {
-      throw Exception('User is not logged in.');
+    try {
+      await ApiClient.dio.post(
+        ApiConstants.createComplaint,
+        data: {
+          'category': _toBackendCategory(complaint.category),
+          'description':
+              '${complaint.title.trim()}\n\n${complaint.description.trim()}',
+        },
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
     }
 
-    await _firestore
-        .collection('complaints')
-        .doc(complaint.id)
-        .set({
-      'id': complaint.id,
-      'userId': user.uid,
-      'title': complaint.title,
-      'category': complaint.category,
-      'description': complaint.description,
-      'date': complaint.date,
-      'status': complaint.status.name,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    refresh();
   }
 
-  // Get complaints belonging to the currently logged-in customer.
+  // Complaints of the logged-in customer.
+  // Loads right away, then re-checks every few seconds while listened to.
   Stream<List<ComplaintModel>> getMyComplaints() {
-    final user = _auth.currentUser;
+    Timer? timer;
+    late final StreamController<List<ComplaintModel>> controller;
 
-    if (user == null) {
-      throw Exception('User is not logged in.');
+    Future<void> load() async {
+      try {
+        final items = await _fetchMyComplaints();
+
+        if (controller.hasListener) controller.add(items);
+      } catch (e) {
+        if (controller.hasListener) controller.addError(e);
+      }
     }
 
-    return _firestore
-        .collection('complaints')
-        .where('userId', isEqualTo: user.uid)
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
+    controller = StreamController<List<ComplaintModel>>.broadcast(
+      onListen: () {
+        _refreshers.add(load);
+        load();
+        timer = Timer.periodic(_pollInterval, (_) => load());
+      },
+      onCancel: () {
+        timer?.cancel();
+        _refreshers.remove(load);
+      },
+    );
 
-        return ComplaintModel(
-          id: data['id'] as String? ?? doc.id,
-          title: data['title'] as String? ?? '',
-          category: data['category'] as String? ?? '',
-          description: data['description'] as String? ?? '',
-          date: data['date'] as String? ?? '',
-          status: _parseStatus(data['status']),
-        );
-      }).toList();
-    });
+    return controller.stream;
   }
+
+  // Ask every open list to reload now.
+  void refresh() {
+    for (final reload in List.of(_refreshers)) {
+      reload();
+    }
+  }
+
+  Future<List<ComplaintModel>> _fetchMyComplaints() async {
+    try {
+      final response =
+          await ApiClient.dio.get(ApiConstants.myComplaints);
+
+      final data = response.data as List<dynamic>;
+
+      return data
+          .map((item) => _fromJson(item as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  ComplaintModel _fromJson(Map<String, dynamic> json) {
+    final raw = (json['description'] as String?) ?? '';
+
+    String title;
+    String description;
+
+    final separator = raw.indexOf('\n\n');
+
+    if (separator > 0 && separator <= 150) {
+      title = raw.substring(0, separator).trim();
+      description = raw.substring(separator + 2).trim();
+    } else {
+      description = raw.trim();
+      title = description.length > 60
+          ? '${description.substring(0, 60)}...'
+          : description;
+    }
+
+    final created =
+        DateTime.tryParse((json['createdAt'] as String?) ?? '');
+
+    return ComplaintModel(
+      id: '${json['id']}',
+      title: title,
+      category: _toDisplayCategory((json['category'] as String?) ?? ''),
+      description: description,
+      date: created == null
+          ? ''
+          : '${created.day}/${created.month}/${created.year}',
+      status: _parseStatus(json['status']),
+    );
+  }
+
+  // The backend only accepts: Internet, Billing, Network,
+  // TechnicalSupport, Other. The app shows friendlier names.
+  static const Map<String, String> _toBackend = {
+    'Internet Connection': 'Internet',
+    'Network Coverage': 'Network',
+    'Billing': 'Billing',
+    'Call Issues': 'TechnicalSupport',
+    'SIM Card': 'TechnicalSupport',
+    'Other': 'Other',
+  };
+
+  static const Map<String, String> _toDisplay = {
+    'Internet': 'Internet Connection',
+    'Network': 'Network Coverage',
+    'Billing': 'Billing',
+    'TechnicalSupport': 'Technical Support',
+    'Other': 'Other',
+  };
+
+  String _toBackendCategory(String category) =>
+      _toBackend[category] ?? 'Other';
+
+  String _toDisplayCategory(String category) =>
+      _toDisplay[category] ?? category;
 
   ComplaintStatus _parseStatus(dynamic value) {
     switch (value) {
-      case 'inProgress':
+      case 'InProgress':
         return ComplaintStatus.inProgress;
-      case 'complete':
+      case 'Resolved':
         return ComplaintStatus.complete;
-      case 'open':
+      case 'Pending':
       default:
         return ComplaintStatus.open;
     }

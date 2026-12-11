@@ -15,6 +15,22 @@ public class AuthController : ControllerBase
         _authService = authService;
     }
 
+    [HttpPost("customer/register")]
+    public async Task<IActionResult> CustomerRegister(
+        RegisterCustomerRequest request)
+    {
+        var result = await _authService
+            .RegisterCustomerAsync(request);
+
+        if (result == null)
+            return Conflict(new
+            {
+                message = "This phone number is already registered."
+            });
+
+        return StatusCode(StatusCodes.Status201Created, result);
+    }
+
     [HttpPost("customer/login")]
     public async Task<IActionResult> CustomerLogin(
         CustomerLoginRequest request)

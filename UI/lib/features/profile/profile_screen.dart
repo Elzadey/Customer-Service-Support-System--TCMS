@@ -1,10 +1,12 @@
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:voxtel/core/theme/app_color.dart';
 import 'package:voxtel/features/auth/data/auth_service_data.dart';
+import 'package:voxtel/features/network/api_client.dart';
+
+// The backend has no "update profile" endpoint yet.
+final bool _canEditProfile = false;
 
 class ProfileScreen extends StatelessWidget {
   ProfileScreen({super.key});
@@ -13,37 +15,26 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      return const Center(
-        child: Text('Please login to view your profile.'),
-      );
-    }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .snapshots(),
+    return FutureBuilder<List<String?>>(
+      future: Future.wait([
+        ApiClient.getFullName(),
+        ApiClient.getPhone(),
+      ]),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        if (snapshot.hasError ||
-            !snapshot.hasData ||
-            !snapshot.data!.exists) {
+        if (snapshot.hasError || !snapshot.hasData) {
           return const Center(
             child: Text('Unable to load profile information.'),
           );
         }
 
-        final data = snapshot.data!.data()!;
-
-        final fullName = data['fullName'] ?? 'User';
-        final email = data['email'] ?? user.email ?? '';
-        final phoneNumber = data['phoneNumber'] ?? '';
+        final fullName = snapshot.data![0] ?? 'User';
+        final phoneNumber = snapshot.data![1] ?? '';
+        const email = 'Customer account';
+        const uid = '';
 
         return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(24.w, 22.h, 24.w, 30.h),
@@ -139,7 +130,7 @@ class ProfileScreen extends StatelessWidget {
                         onTap: () {
                           _showEditProfileDialog(
                             context: context,
-                            uid: user.uid,
+                            uid: uid,
                             fullName: fullName,
                             phoneNumber: phoneNumber,
                           );
@@ -174,7 +165,7 @@ class ProfileScreen extends StatelessWidget {
                           fullName: fullName,
                           email: email,
                           phoneNumber: phoneNumber,
-                          uid: user.uid,
+                          uid: uid,
                         );
                       },
                     ),
@@ -355,8 +346,6 @@ class ProfileScreen extends StatelessWidget {
             children: [
               _infoRow('Full Name', fullName),
               SizedBox(height: 16.h),
-              _infoRow('Email Address', email),
-              SizedBox(height: 16.h),
               _infoRow(
                 'Phone Number',
                 phoneNumber.isEmpty ? 'Not provided' : phoneNumber,
@@ -419,6 +408,15 @@ class ProfileScreen extends StatelessWidget {
     required String fullName,
     required String phoneNumber,
   }) async {
+    if (!_canEditProfile) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Editing your profile is not available yet.'),
+        ),
+      );
+      return;
+    }
+
     final formKey = GlobalKey<FormState>();
 
     final nameController = TextEditingController(text: fullName);
@@ -500,13 +498,8 @@ class ProfileScreen extends StatelessWidget {
                           setDialogState(() => isSaving = true);
 
                           try {
-                            await FirebaseFirestore.instance
-                                .collection('users')
-                                .doc(uid)
-                                .update({
-                              'fullName': nameController.text.trim(),
-                              'phoneNumber': phoneController.text.trim(),
-                            });
+                            throw UnsupportedError(
+                                'Profile editing is not supported yet.');
 
                             if (!dialogContext.mounted) return;
 

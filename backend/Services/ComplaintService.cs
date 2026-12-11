@@ -1,4 +1,4 @@
-using MySqlConnector;
+using Microsoft.Data.SqlClient;
 using TCMS.Backend.Data;
 using TCMS.Backend.DTOs;
 using TCMS.Backend.Models;
@@ -25,15 +25,17 @@ public class ComplaintService
         await connection.OpenAsync();
 
         await using var transaction =
-            await connection.BeginTransactionAsync();
+            (SqlTransaction)await connection.BeginTransactionAsync();
 
         using var command = connection.CreateCommand();
 
         command.Transaction = transaction;
 
+        // OUTPUT INSERTED.Id replaces MySQL's LastInsertedId
         command.CommandText = @"
             INSERT INTO Complaints
                 (CustomerId, Category, Description, Status)
+            OUTPUT INSERTED.Id
             VALUES
                 (@customerId, @category, @description, 'Pending');";
 
@@ -46,9 +48,8 @@ public class ComplaintService
         command.Parameters.AddWithValue(
             "@description", request.Description.Trim());
 
-        await command.ExecuteNonQueryAsync();
-
-        int complaintId = (int)command.LastInsertedId;
+        int complaintId = Convert.ToInt32(
+            await command.ExecuteScalarAsync());
 
         // Record initial status
         using var historyCommand =
@@ -159,41 +160,73 @@ public class ComplaintService
         return MapComplaint(reader);
     }
 
+    // SqlDataReader has no GetInt32("Name") overloads,
+    // so these helpers read by column name via GetOrdinal.
+    private static int GetInt(SqlDataReader reader, string column)
+    {
+        return reader.GetInt32(reader.GetOrdinal(column));
+    }
+
+    private static int? GetNullableInt(
+        SqlDataReader reader, string column)
+    {
+        int ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal)
+            ? null
+            : reader.GetInt32(ordinal);
+    }
+
+    private static string GetString(
+        SqlDataReader reader, string column)
+    {
+        return reader.GetString(reader.GetOrdinal(column));
+    }
+
+    private static string? GetNullableString(
+        SqlDataReader reader, string column)
+    {
+        int ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal)
+            ? null
+            : reader.GetString(ordinal);
+    }
+
+    private static DateTime GetDate(
+        SqlDataReader reader, string column)
+    {
+        return reader.GetDateTime(reader.GetOrdinal(column));
+    }
+
     // Map Database Row to Complaint Object
     private static Complaint MapComplaint(
-        MySqlDataReader reader)
+        SqlDataReader reader)
     {
         return new Complaint
         {
-            Id = reader.GetInt32("Id"),
+            Id = GetInt(reader, "Id"),
 
-            CustomerId = reader.GetInt32("CustomerId"),
+            CustomerId = GetInt(reader, "CustomerId"),
 
-            EmployeeId = reader.IsDBNull(
-                reader.GetOrdinal("EmployeeId"))
-                ? null
-                : reader.GetInt32("EmployeeId"),
+            EmployeeId = GetNullableInt(reader, "EmployeeId"),
 
-            Category = reader.GetString("Category"),
+            Category = GetString(reader, "Category"),
 
-            Description = reader.GetString("Description"),
+            Description = GetString(reader, "Description"),
 
-            Status = reader.GetString("Status"),
+            Status = GetString(reader, "Status"),
 
-            Resolution = reader.IsDBNull(
-                reader.GetOrdinal("Resolution"))
-                ? null
-                : reader.GetString("Resolution"),
+            Resolution = GetNullableString(reader, "Resolution"),
 
-            CreatedAt = reader.GetDateTime("CreatedAt"),
+            CreatedAt = GetDate(reader, "CreatedAt"),
 
-            UpdatedAt = reader.GetDateTime("UpdatedAt")
+            UpdatedAt = GetDate(reader, "UpdatedAt")
         };
     }
+
     public async Task<string> UpdateComplaintStatusAsync(
-    int complaintId,
-    int employeeId,
-    UpdateComplaintStatusRequest request)
+        int complaintId,
+        int employeeId,
+        UpdateComplaintStatusRequest request)
     {
         await using var connection =
             _database.CreateConnection();
@@ -201,18 +234,18 @@ public class ComplaintService
         await connection.OpenAsync();
 
         await using var transaction =
-            await connection.BeginTransactionAsync();
+            (SqlTransaction)await connection.BeginTransactionAsync();
 
         // Get current complaint status
+        // WITH (UPDLOCK, ROWLOCK) replaces MySQL's FOR UPDATE
         using var checkCommand = connection.CreateCommand();
 
         checkCommand.Transaction = transaction;
 
         checkCommand.CommandText = @"
-        SELECT Status, EmployeeId
-        FROM Complaints
-        WHERE Id = @id
-        FOR UPDATE;";
+            SELECT Status, EmployeeId
+            FROM Complaints WITH (UPDLOCK, ROWLOCK)
+            WHERE Id = @id;";
 
         checkCommand.Parameters.AddWithValue(
             "@id", complaintId);
@@ -226,12 +259,10 @@ public class ComplaintService
             if (!await reader.ReadAsync())
                 return "NotFound";
 
-            currentStatus = reader.GetString("Status");
+            currentStatus = GetString(reader, "Status");
 
-            assignedEmployeeId = reader.IsDBNull(
-                reader.GetOrdinal("EmployeeId"))
-                ? null
-                : reader.GetInt32("EmployeeId");
+            assignedEmployeeId =
+                GetNullableInt(reader, "EmployeeId");
         }
 
         // Check employee assignment
@@ -265,12 +296,12 @@ public class ComplaintService
         updateCommand.Transaction = transaction;
 
         updateCommand.CommandText = @"
-        UPDATE Complaints
-        SET Status = @status,
-            EmployeeId = @employeeId,
-            Resolution = @resolution,
-            UpdatedAt = CURRENT_TIMESTAMP
-        WHERE Id = @id;";
+            UPDATE Complaints
+            SET Status = @status,
+                EmployeeId = @employeeId,
+                Resolution = @resolution,
+                UpdatedAt = SYSDATETIME()
+            WHERE Id = @id;";
 
         updateCommand.Parameters.AddWithValue(
             "@status", request.Status);
@@ -296,10 +327,10 @@ public class ComplaintService
         historyCommand.Transaction = transaction;
 
         historyCommand.CommandText = @"
-        INSERT INTO ComplaintHistory
-            (ComplaintId, EmployeeId, Status, Notes)
-        VALUES
-            (@complaintId, @employeeId, @status, @notes);";
+            INSERT INTO ComplaintHistory
+                (ComplaintId, EmployeeId, Status, Notes)
+            VALUES
+                (@complaintId, @employeeId, @status, @notes);";
 
         historyCommand.Parameters.AddWithValue(
             "@complaintId", complaintId);
@@ -320,8 +351,9 @@ public class ComplaintService
 
         return "Success";
     }
+
     public async Task<List<ComplaintHistory>>
-    GetComplaintHistoryAsync(int complaintId)
+        GetComplaintHistoryAsync(int complaintId)
     {
         await using var connection =
             _database.CreateConnection();
@@ -331,10 +363,10 @@ public class ComplaintService
         using var command = connection.CreateCommand();
 
         command.CommandText = @"
-        SELECT *
-        FROM ComplaintHistory
-        WHERE ComplaintId = @complaintId
-        ORDER BY UpdatedAt ASC, Id ASC;";
+            SELECT *
+            FROM ComplaintHistory
+            WHERE ComplaintId = @complaintId
+            ORDER BY UpdatedAt ASC, Id ASC;";
 
         command.Parameters.AddWithValue(
             "@complaintId", complaintId);
@@ -348,25 +380,17 @@ public class ComplaintService
         {
             history.Add(new ComplaintHistory
             {
-                Id = reader.GetInt32("Id"),
+                Id = GetInt(reader, "Id"),
 
-                ComplaintId =
-                    reader.GetInt32("ComplaintId"),
+                ComplaintId = GetInt(reader, "ComplaintId"),
 
-                EmployeeId = reader.IsDBNull(
-                    reader.GetOrdinal("EmployeeId"))
-                    ? null
-                    : reader.GetInt32("EmployeeId"),
+                EmployeeId = GetNullableInt(reader, "EmployeeId"),
 
-                Status = reader.GetString("Status"),
+                Status = GetString(reader, "Status"),
 
-                Notes = reader.IsDBNull(
-                    reader.GetOrdinal("Notes"))
-                    ? null
-                    : reader.GetString("Notes"),
+                Notes = GetNullableString(reader, "Notes"),
 
-                UpdatedAt =
-                    reader.GetDateTime("UpdatedAt")
+                UpdatedAt = GetDate(reader, "UpdatedAt")
             });
         }
 

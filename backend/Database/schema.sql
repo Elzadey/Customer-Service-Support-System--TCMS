@@ -1,87 +1,96 @@
 -- TCMS Database Schema
--- MySQL 8.0+
+-- SQL Server (Express 2019+)
+-- Run in SSMS. Safe to run more than once.
 
-CREATE DATABASE IF NOT EXISTS tcms
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
+IF DB_ID(N'TCMS') IS NULL
+    CREATE DATABASE TCMS;
+GO
 
-USE tcms;
+USE TCMS;
+GO
 
 -- Customers
 
-CREATE TABLE IF NOT EXISTS Customers (
-    Id INT PRIMARY KEY AUTO_INCREMENT,
-    FullName VARCHAR(100) NOT NULL,
-    PhoneNumber VARCHAR(11) NOT NULL UNIQUE,
-    PasswordHash VARCHAR(255) NOT NULL
+IF OBJECT_ID(N'dbo.Customers', N'U') IS NULL
+CREATE TABLE dbo.Customers (
+    Id           INT IDENTITY(1,1) PRIMARY KEY,
+    FullName     NVARCHAR(100) NOT NULL,
+    PhoneNumber  NVARCHAR(11)  NOT NULL UNIQUE,
+    PasswordHash NVARCHAR(255) NOT NULL
 );
+GO
 
 -- Employees
 
-CREATE TABLE IF NOT EXISTS Employees (
-    Id INT PRIMARY KEY AUTO_INCREMENT,
-    FullName VARCHAR(100) NOT NULL,
-    NationalId VARCHAR(14) NOT NULL UNIQUE
+IF OBJECT_ID(N'dbo.Employees', N'U') IS NULL
+CREATE TABLE dbo.Employees (
+    Id         INT IDENTITY(1,1) PRIMARY KEY,
+    FullName   NVARCHAR(100) NOT NULL,
+    NationalId NVARCHAR(14)  NOT NULL UNIQUE
 );
+GO
 
 -- Complaints
+-- Note: MySQL's "ON UPDATE CURRENT_TIMESTAMP" has no equivalent here.
+-- ComplaintService sets UpdatedAt explicitly in its UPDATE statement.
 
-CREATE TABLE IF NOT EXISTS Complaints (
-    Id INT PRIMARY KEY AUTO_INCREMENT,
-    CustomerId INT NOT NULL,
-    EmployeeId INT NULL,
-    Category VARCHAR(50) NOT NULL,
-    Description TEXT NOT NULL,
+IF OBJECT_ID(N'dbo.Complaints', N'U') IS NULL
+CREATE TABLE dbo.Complaints (
+    Id          INT IDENTITY(1,1) PRIMARY KEY,
+    CustomerId  INT NOT NULL,
+    EmployeeId  INT NULL,
+    Category    NVARCHAR(50)  NOT NULL,
+    Description NVARCHAR(MAX) NOT NULL,
+    Status      NVARCHAR(20)  NOT NULL
+        CONSTRAINT DF_Complaints_Status DEFAULT N'Pending'
+        CONSTRAINT CK_Complaints_Status
+            CHECK (Status IN (N'Pending', N'InProgress', N'Resolved')),
+    Resolution  NVARCHAR(MAX) NULL,
+    CreatedAt   DATETIME2 NOT NULL
+        CONSTRAINT DF_Complaints_CreatedAt DEFAULT SYSDATETIME(),
+    UpdatedAt   DATETIME2 NOT NULL
+        CONSTRAINT DF_Complaints_UpdatedAt DEFAULT SYSDATETIME(),
 
-    Status ENUM(
-        'Pending',
-        'InProgress',
-        'Resolved'
-    ) NOT NULL DEFAULT 'Pending',
+    CONSTRAINT FK_Complaints_Customers
+        FOREIGN KEY (CustomerId) REFERENCES dbo.Customers(Id),
 
-    Resolution TEXT NULL,
-
-    CreatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
-
-    UpdatedAt DATETIME DEFAULT CURRENT_TIMESTAMP
-        ON UPDATE CURRENT_TIMESTAMP,
-
-    FOREIGN KEY (CustomerId)
-        REFERENCES Customers(Id),
-
-    FOREIGN KEY (EmployeeId)
-        REFERENCES Employees(Id)
+    CONSTRAINT FK_Complaints_Employees
+        FOREIGN KEY (EmployeeId) REFERENCES dbo.Employees(Id)
 );
+GO
 
 -- Complaint History
 
-CREATE TABLE IF NOT EXISTS ComplaintHistory (
-    Id INT PRIMARY KEY AUTO_INCREMENT,
+IF OBJECT_ID(N'dbo.ComplaintHistory', N'U') IS NULL
+CREATE TABLE dbo.ComplaintHistory (
+    Id          INT IDENTITY(1,1) PRIMARY KEY,
     ComplaintId INT NOT NULL,
-    EmployeeId INT NULL,
+    EmployeeId  INT NULL,
+    Status      NVARCHAR(20) NOT NULL
+        CONSTRAINT CK_ComplaintHistory_Status
+            CHECK (Status IN (N'Pending', N'InProgress', N'Resolved')),
+    Notes       NVARCHAR(MAX) NULL,
+    UpdatedAt   DATETIME2 NOT NULL
+        CONSTRAINT DF_ComplaintHistory_UpdatedAt DEFAULT SYSDATETIME(),
 
-    Status ENUM(
-        'Pending',
-        'InProgress',
-        'Resolved'
-    ) NOT NULL,
+    CONSTRAINT FK_ComplaintHistory_Complaints
+        FOREIGN KEY (ComplaintId) REFERENCES dbo.Complaints(Id),
 
-    Notes TEXT NULL,
-
-    UpdatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
-
-    FOREIGN KEY (ComplaintId)
-        REFERENCES Complaints(Id),
-
-    FOREIGN KEY (EmployeeId)
-        REFERENCES Employees(Id)
+    CONSTRAINT FK_ComplaintHistory_Employees
+        FOREIGN KEY (EmployeeId) REFERENCES dbo.Employees(Id)
 );
+GO
 
 -- Demo Employees
 
-INSERT INTO Employees (FullName, NationalId)
-VALUES
-    ('Ahmed Ali', '00000000000001'),
-    ('Sara Hassan', '00000000000002'),
-    ('Mohamed Omar', '00000000000003')
-ON DUPLICATE KEY UPDATE Id = Id;
+INSERT INTO dbo.Employees (FullName, NationalId)
+SELECT v.FullName, v.NationalId
+FROM (VALUES
+    (N'Ahmed Ali',    N'00000000000001'),
+    (N'Sara Hassan',  N'00000000000002'),
+    (N'Mohamed Omar', N'00000000000003')
+) AS v (FullName, NationalId)
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.Employees e WHERE e.NationalId = v.NationalId
+);
+GO

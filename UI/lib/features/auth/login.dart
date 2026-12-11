@@ -1,9 +1,9 @@
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:voxtel/core/theme/app_color.dart';
 import 'package:voxtel/features/auth/data/auth_service_data.dart';
+import 'package:voxtel/features/network/api_client.dart';
 
 class LoginScreen extends StatefulWidget {
   static const String routeName = '/login';
@@ -17,7 +17,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final emailController = TextEditingController();
+  final identifierController = TextEditingController();
   final passwordController = TextEditingController();
 
   final AuthService authService = AuthService();
@@ -42,7 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    emailController.dispose();
+    identifierController.dispose();
     passwordController.dispose();
     super.dispose();
   }
@@ -54,7 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       final userData = await authService.login(
-        email: emailController.text.trim(),
+        identifier: identifierController.text.trim(),
         password: passwordController.text,
         expectedRole: accountType,
       );
@@ -68,88 +68,24 @@ class _LoginScreenState extends State<LoginScreen> {
       } else {
         Navigator.pushReplacementNamed(context, '/customer-home');
       }
-    } on FirebaseAuthException catch (e) {
+    } on ApiException catch (e) {
       if (!mounted) return;
 
-      String message;
-
-      switch (e.code) {
-        case 'user-not-found':
-        case 'invalid-credential':
-        case 'wrong-password':
-          message = 'Invalid email or password.';
-          break;
-        case 'invalid-email':
-          message = 'Please enter a valid email address.';
-          break;
-        case 'user-disabled':
-          message = 'This account has been disabled.';
-          break;
-        case 'too-many-requests':
-          message = 'Too many attempts. Please try again later.';
-          break;
-        default:
-          message = e.message ?? 'Login failed. Please try again.';
-      }
-
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
+        SnackBar(content: Text(e.message)),
       );
     } catch (e) {
       if (!mounted) return;
 
-      final error = e.toString();
-
-      String message;
-
-      if (error.contains('does not match')) {
-        message = 'This account does not match the selected account type.';
-      } else if (error.contains('profile was not found')) {
-        message = 'User profile was not found.';
-      } else {
-        message = 'Something went wrong. Please try again.';
-      }
-
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
+        const SnackBar(
+          content: Text('Something went wrong. Please try again.'),
+        ),
       );
     } finally {
       if (mounted) {
         setState(() => isLoading = false);
       }
-    }
-  }
-
-  Future<void> forgotPassword() async {
-    final email = emailController.text.trim();
-
-    if (email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter your email first.'),
-        ),
-      );
-      return;
-    }
-
-    try {
-      await authService.resetPassword(email);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password reset email sent. Check your inbox.'),
-        ),
-      );
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message ?? 'Unable to send reset email.'),
-        ),
-      );
     }
   }
 
@@ -271,9 +207,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Email Address',
-                          style: TextStyle(
+                        Text(
+                          isCustomer ? 'Phone Number' : 'National ID',
+                          style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             color: AppColors.primaryText,
                           ),
@@ -282,27 +218,41 @@ class _LoginScreenState extends State<LoginScreen> {
                         SizedBox(height: 8.h),
 
                         TextFormField(
-                          controller: emailController,
-                          keyboardType: TextInputType.emailAddress,
+                          controller: identifierController,
+                          keyboardType: TextInputType.number,
                           decoration: inputDecoration(
-                            hint: 'Enter your email',
-                            icon: Icons.email_outlined,
+                            hint: isCustomer
+                                ? 'Enter your phone number'
+                                : 'Enter your national ID',
+                            icon: isCustomer
+                                ? Icons.phone_outlined
+                                : Icons.badge_outlined,
                           ),
                           validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return 'Email is required';
+                            final text = value?.trim() ?? '';
+
+                            if (text.isEmpty) {
+                              return isCustomer
+                                  ? 'Phone number is required'
+                                  : 'National ID is required';
                             }
 
-                            if (!RegExp(
-                              r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                            ).hasMatch(value.trim())) {
-                              return 'Enter a valid email address';
+                            if (isCustomer &&
+                                !RegExp(r'^01[0125][0-9]{8}$')
+                                    .hasMatch(text)) {
+                              return 'Enter a valid 11-digit phone number';
+                            }
+
+                            if (!isCustomer &&
+                                !RegExp(r'^[0-9]{14}$').hasMatch(text)) {
+                              return 'National ID must be 14 digits';
                             }
 
                             return null;
                           },
                         ),
 
+                        if (isCustomer) ...[
                         SizedBox(height: 18.h),
 
                         const Text(
@@ -343,20 +293,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           },
                         ),
 
-                        SizedBox(height: 14.h),
-
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: forgotPassword,
-                            child: const Text(
-                              'Forgot Password?',
-                              style: TextStyle(
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
-                        ),
+                        ],
 
                         SizedBox(height: 18.h),
 

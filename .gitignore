@@ -38,3 +38,8 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+*.bak
+backend/bin/
+backend/obj/
+UI/.dart_tool/
+UI/build/

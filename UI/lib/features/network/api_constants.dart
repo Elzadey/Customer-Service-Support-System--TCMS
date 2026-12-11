@@ -1,12 +1,30 @@
+import 'package:flutter/foundation.dart';
 
 class ApiConstants {
   ApiConstants._();
 
+  // Override from the command line when needed, e.g. a real phone:
+  //   flutter run --dart-define=API_BASE_URL=http://192.168.1.20:5094/api
+  static const String _overrideBaseUrl =
+      String.fromEnvironment('API_BASE_URL');
+
   // Base URL
-  static const String baseUrl =
-      'http://YOUR_BACKEND_IP:5094/api';
+  //  - Chrome / Windows / iOS simulator: localhost
+  //  - Android emulator: 10.0.2.2 (the emulator's alias for the PC)
+  static String get baseUrl {
+    if (_overrideBaseUrl.isNotEmpty) return _overrideBaseUrl;
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:5094/api';
+    }
+
+    return 'http://localhost:5094/api';
+  }
 
   // Authentication Endpoints
+
+  static const String customerRegister =
+      '/auth/customer/register';
 
   static const String customerLogin =
       '/auth/customer/login';

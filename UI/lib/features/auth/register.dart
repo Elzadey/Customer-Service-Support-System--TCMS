@@ -1,9 +1,9 @@
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:voxtel/core/theme/app_color.dart';
 import 'package:voxtel/features/auth/data/auth_service_data.dart';
+import 'package:voxtel/features/network/api_client.dart';
 
 class RegisterScreen extends StatefulWidget {
   static const String routeName = '/register';
@@ -18,7 +18,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final nameController = TextEditingController();
-  final emailController = TextEditingController();
   final phoneController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
@@ -46,7 +45,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   void dispose() {
     nameController.dispose();
-    emailController.dispose();
     phoneController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
@@ -162,7 +160,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       await authService.registerCustomer(
         fullName: nameController.text,
-        email: emailController.text,
         phoneNumber: phoneController.text,
         password: passwordController.text,
       );
@@ -182,35 +179,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         ),
       );
-    } on FirebaseAuthException catch (e) {
+    } on ApiException catch (e) {
       if (!mounted) return;
 
-      String message;
-
-      switch (e.code) {
-        case 'email-already-in-use':
-          message = 'This email is already registered.';
-          break;
-
-        case 'weak-password':
-          message = 'Please choose a stronger password.';
-          break;
-
-        case 'invalid-email':
-          message = 'Please enter a valid email address.';
-          break;
-
-        case 'network-request-failed':
-          message = 'Please check your internet connection.';
-          break;
-
-        default:
-          message = e.message ??
-              'Registration failed. Please try again.';
-      }
-
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
+        SnackBar(content: Text(e.message)),
       );
     } catch (e) {
       if (!mounted) return;
@@ -320,35 +293,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         SizedBox(height: 16.h),
 
                         buildField(
-                          label: 'Email Address',
-                          hint: 'Enter your email address',
-                          icon: Icons.email_outlined,
-                          controller: emailController,
-                          keyboardType: TextInputType.emailAddress,
+                          label: 'Phone Number',
+                          hint: 'e.g. 01012345678',
+                          icon: Icons.phone_outlined,
+                          controller: phoneController,
+                          keyboardType: TextInputType.phone,
                           validator: (value) {
-                            if (value == null ||
-                                value.trim().isEmpty) {
-                              return 'Email is required';
+                            final text = value?.trim() ?? '';
+
+                            if (text.isEmpty) {
+                              return 'Phone Number is required';
                             }
 
-                            if (!RegExp(
-                              r'^[^@]+@[^@]+\.[^@]+$',
-                            ).hasMatch(value.trim())) {
-                              return 'Enter a valid email';
+                            if (!RegExp(r'^01[0125][0-9]{8}$')
+                                .hasMatch(text)) {
+                              return 'Enter a valid 11-digit phone number';
                             }
 
                             return null;
                           },
-                        ),
-
-                        SizedBox(height: 16.h),
-
-                        buildField(
-                          label: 'Phone Number',
-                          hint: 'Enter your phone number',
-                          icon: Icons.phone_outlined,
-                          controller: phoneController,
-                          keyboardType: TextInputType.phone,
                         ),
 
                         SizedBox(height: 16.h),

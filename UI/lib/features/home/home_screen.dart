@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:voxtel/core/theme/app_color.dart';
 import 'package:voxtel/features/complaiment/complaiment_list.dart';
@@ -6,6 +6,7 @@ import 'package:voxtel/features/home/home_controller.dart';
 import 'package:voxtel/features/home/widgets/home_complaints_content.dart';
 import 'package:voxtel/features/home/widgets/nav_bottom.dart';
 import 'package:voxtel/features/profile/profile_screen.dart';
+import 'package:voxtel/features/rag/widgets/ai_assistant_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   static const String routeName = '/customer-home';
@@ -72,7 +73,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildCurrentScreen(int selectedIndex) {
     switch (selectedIndex) {
       case 1:
-        return const Center(child: Text('AI Assistant coming soon.'));
+        return const AiAssistantScreen();
 
       case 2:
         return const SizedBox.expand(child: ComplaintListScreen());

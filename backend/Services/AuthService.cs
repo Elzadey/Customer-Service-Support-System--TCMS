@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using TCMS.Backend.Data;
 using TCMS.Backend.DTOs;
 
@@ -17,6 +18,61 @@ public class AuthService
     {
         _database = database;
         _tokenService = tokenService;
+    }
+
+    // Customer Registration
+    // Returns null if the phone number is already registered.
+    public async Task<LoginResponse?> RegisterCustomerAsync(
+        RegisterCustomerRequest request)
+    {
+        string fullName = request.FullName.Trim();
+        string phone = request.PhoneNumber.Trim();
+
+        // Must use the phone number as the "user" value,
+        // same as CustomerLoginAsync does when verifying.
+        string hash = _hasher.HashPassword(
+            phone, request.Password);
+
+        await using var connection =
+            _database.CreateConnection();
+
+        await connection.OpenAsync();
+
+        using var command = connection.CreateCommand();
+
+        command.CommandText = @"
+            INSERT INTO Customers
+                (FullName, PhoneNumber, PasswordHash)
+            OUTPUT INSERTED.Id
+            VALUES
+                (@name, @phone, @password);";
+
+        command.Parameters.AddWithValue("@name", fullName);
+        command.Parameters.AddWithValue("@phone", phone);
+        command.Parameters.AddWithValue("@password", hash);
+
+        int id;
+
+        try
+        {
+            id = Convert.ToInt32(
+                await command.ExecuteScalarAsync());
+        }
+        catch (SqlException ex)
+            when (ex.Number == 2627 || ex.Number == 2601)
+        {
+            // Unique constraint violation: phone already exists
+            return null;
+        }
+
+        return new LoginResponse
+        {
+            Id = id,
+            FullName = fullName,
+            Role = "Customer",
+            Token = _tokenService.GenerateToken(
+                id, fullName, "Customer")
+        };
     }
 
     // Customer Login

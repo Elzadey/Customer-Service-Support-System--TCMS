@@ -13,6 +13,7 @@ import 'package:voxtel/features/home/home_screen.dart';
 
 import 'package:voxtel/features/onboarding/onboarding.dart';
 import 'package:voxtel/features/splash/splash_screen.dart';
+import 'package:voxtel/features/staff/staff_home_screen.dart';
 import 'core/theme/app_theme.dart';
 
 void main()async {
@@ -48,7 +49,8 @@ class VoxtelApp extends StatelessWidget {
             '/account-type':(context) => const AccountTypeScreen(),
             '/login':(context) => const LoginScreen(),
             '/register':(context) => const RegisterScreen(),
-            '/customer-home':(context) => const HomeScreen()
+            '/customer-home':(context) => const HomeScreen(),
+            '/staff-home': (context) => const StaffHomeScreen(),
           },
         );
       },

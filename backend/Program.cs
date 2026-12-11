@@ -11,6 +11,16 @@ var builder = WebApplication.CreateBuilder(args);
 // Controllers
 builder.Services.AddControllers();
 
+// CORS (needed when the Flutter app runs in Chrome / web).
+// Development only: restrict the origins before going to production.
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("DevCors", policy =>
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
+
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
 
@@ -101,6 +111,7 @@ if (app.Environment.IsDevelopment())
 }
 
 // Middleware
+app.UseCors("DevCors");
 app.UseAuthentication();
 app.UseAuthorization();
 
