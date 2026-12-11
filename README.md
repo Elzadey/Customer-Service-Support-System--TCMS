@@ -1,4 +1,4 @@
-# TCMS - Telecom Complaint Management System
+# TCMS — Telecom Complaint Management System
 
 ## Running the Project Locally
 
