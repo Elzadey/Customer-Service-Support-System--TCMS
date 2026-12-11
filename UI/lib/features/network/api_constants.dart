@@ -15,10 +15,10 @@ class ApiConstants {
     if (_overrideBaseUrl.isNotEmpty) return _overrideBaseUrl;
 
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:5094/api';
+      return 'https://customer-service-support-system-tcms-production.up.railway.app/api';
     }
 
-    return 'http://localhost:5094/api';
+    return 'https://customer-service-support-system-tcms-production.up.railway.app/api';
   }
 
   // Authentication Endpoints

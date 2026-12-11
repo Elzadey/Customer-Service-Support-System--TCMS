@@ -1,4 +1,4 @@
-﻿import 'package:dio/dio.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:voxtel/features/network/api_client.dart';
 import 'package:voxtel/features/rag/models/ai_suggestion_response.dart';
@@ -27,10 +27,10 @@ class CustomerRagService {
     if (_overrideRagUrl.isNotEmpty) return _overrideRagUrl;
 
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8001';
+      return 'https://nurturing-perfection-production-c993d5a2.up.railway.app';
     }
 
-    return 'http://127.0.0.1:8001';
+    return 'https://nurturing-perfection-production-c993d5a2.up.railway.app';
   }
 
   static const String _customerSuggestEndpoint = '/rag/customer/suggest';
