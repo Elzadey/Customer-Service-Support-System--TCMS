@@ -25,7 +25,7 @@ public class RagController : ControllerBase
     }
 
     [HttpPost("customer/suggest")]
-    [Authorize]
+    [AllowAnonymous]
     public async Task<IActionResult> SuggestForCustomer(
         [FromBody] CustomerSuggestRequest body)
     {
