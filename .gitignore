@@ -43,3 +43,10 @@ backend/bin/
 backend/obj/
 UI/.dart_tool/
 UI/build/
+
+*.bak
+*.bak_*
+backend/bin/
+backend/obj/
+UI/.dart_tool/
+UI/build/
