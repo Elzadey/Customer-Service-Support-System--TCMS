@@ -1,4 +1,5 @@
-using System.Net.Http.Json;
+﻿using System.Net.Http.Json;
+using System.Text.Json;
 using TCMS.Backend.DTOs;
 using TCMS.Backend.Interfaces;
 
@@ -24,13 +25,26 @@ public class HttpRagService : IRagService
             ?? throw new InvalidOperationException(
                 "RAG endpoint is missing.");
 
+        var payload = new
+        {
+            complaintId = request.ComplaintId,
+            category = request.Category,
+            description = request.Description
+        };
+
         using var response = await _httpClient
-            .PostAsJsonAsync(endpoint, request);
+            .PostAsJsonAsync(endpoint, payload);
 
         response.EnsureSuccessStatusCode();
 
-        var result = await response.Content
-            .ReadFromJsonAsync<RagResponse>();
+        var rawJson = await response.Content.ReadAsStringAsync();
+
+        var result = JsonSerializer.Deserialize<RagResponse>(
+            rawJson,
+            new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
 
         if (result == null ||
             string.IsNullOrWhiteSpace(result.Suggestion))
